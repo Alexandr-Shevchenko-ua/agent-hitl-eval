@@ -1,0 +1,84 @@
+name: Promptfoo
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "promptfoo/**"
+      - "src/agent_hitl_eval/tasks.py"
+      - "src/agent_hitl_eval/router.py"
+      - "docs/judge_rubric_v1.md"
+      - ".github/workflows/promptfoo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PROMPTFOO_DISABLE_TELEMETRY: "1"
+  PROMPTFOO_DISABLE_UPDATE: "1"
+
+jobs:
+  validate-offline:
+    name: Validate + zero-key eval (no API keys)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - run: uv sync --frozen --extra dev
+
+      - name: tests.json matches tasks.py and harness prompts
+        run: uv run pytest -q tests/test_promptfoo_config.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate both Promptfoo configs
+        run: |
+          npx --yes promptfoo@latest validate -c promptfoo/promptfooconfig.yaml
+          npx --yes promptfoo@latest validate -c promptfoo/promptfooconfig.offline.yaml
+
+      - name: Zero-key eval with the deterministic reference policy
+        env:
+          PROMPTFOO_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: |
+          npx --yes promptfoo@latest eval -c promptfoo/promptfooconfig.offline.yaml \
+            --no-cache --no-progress-bar --output reports/promptfoo/offline_results.json
+
+  eval-live:
+    name: Live eval (Claude Haiku 4.5 + GPT-4.1-mini)
+    runs-on: ubuntu-latest
+    needs: validate-offline
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Skip notice (no API keys configured)
+        if: env.ANTHROPIC_API_KEY == '' || env.OPENAI_API_KEY == ''
+        run: echo "ANTHROPIC_API_KEY / OPENAI_API_KEY not set; live Promptfoo eval skipped."
+
+      - name: Run live Promptfoo eval
+        if: env.ANTHROPIC_API_KEY != '' && env.OPENAI_API_KEY != ''
+        run: |
+          mkdir -p reports/promptfoo
+          npx --yes promptfoo@latest eval -c promptfoo/promptfooconfig.yaml \
+            --no-cache --no-progress-bar --output reports/promptfoo/results.html
+
+      - name: Upload Promptfoo report
+        if: env.ANTHROPIC_API_KEY != '' && env.OPENAI_API_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: promptfoo-report
+          path: reports/promptfoo/

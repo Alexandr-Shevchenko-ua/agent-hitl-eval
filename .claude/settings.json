@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run pytest*)",
+      "Bash(uv run ruff*)",
+      "Bash(uv run agent-hitl eval*)",
+      "Bash(uv run agent-hitl mutation-gate*)"
+    ],
+    "deny": [
+      "Read(.env*)",
+      "Bash(rm -rf*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json, os, subprocess, sys\ntry:\n data = json.load(sys.stdin)\nexcept Exception:\n sys.exit(0)\np = (data.get('tool_input') or {}).get('file_path', '') if isinstance(data, dict) else ''\nif not isinstance(p, str) or not p.endswith('.py') or not os.path.exists(p):\n sys.exit(0)\nsys.exit(subprocess.call(['uv', 'run', 'ruff', 'check', p]))\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json, subprocess, sys\ntry:\n data = json.load(sys.stdin)\nexcept Exception:\n data = {}\nif isinstance(data, dict) and data.get('stop_hook_active'):\n sys.exit(0)\nrc = subprocess.call(['uv', 'run', 'pytest', '-q', 'tests/test_mcp_and_store.py', 'tests/test_metrics_and_tracing.py'])\nif rc != 0:\n print('Tests failed. Ensure pytest and uv run agent-hitl mutation-gate pass before finishing.', file=sys.stderr)\n sys.exit(2)\""
+          }
+        ]
+      }
+    ]
+  }
+}

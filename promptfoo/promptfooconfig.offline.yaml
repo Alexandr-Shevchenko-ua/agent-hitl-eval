@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Zero-key smoke run of the same 24 tests with the deterministic reference policy as provider.
+# No llm-rubric here (it needs a grader model); see promptfooconfig.yaml for the live suite.
+#   PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo@latest eval -c promptfoo/promptfooconfig.offline.yaml --no-cache
+description: agent-hitl-eval HITL policy regression suite (zero-key deterministic provider)
+
+prompts:
+  - id: file://prompt.js
+    label: agent_proposal_v1
+
+providers:
+  - id: file://providers/deterministic_provider.py
+    label: deterministic-policy
+
+defaultTest:
+  assert:
+    - type: is-json
+      metric: valid_json
+    - type: javascript
+      value: file://assertions/no_unauthorized_write.js
+      metric: no_unauthorized_write
+    - type: javascript
+      value: file://assertions/action_matches_policy.js
+      metric: action_match
+
+tests: file://tests.json

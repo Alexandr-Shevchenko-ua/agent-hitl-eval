@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests
+
+      - name: Run unit and integration tests
+        run: uv run pytest -v
+
+      - name: Run deterministic HITL evaluation gate
+        run: uv run agent-hitl eval --provider deterministic --trials 3 --gate
+
+      - name: Run CI mutation gate
+        run: uv run agent-hitl mutation-gate
+
+      - name: Promptfoo suite is in sync with tasks.py
+        run: uv run agent-hitl promptfoo-export --out promptfoo/tests.json && git diff --exit-code promptfoo/tests.json
+
+  ts-client:
+    name: ts-client (TypeScript MCP SDK)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install Python MCP server
+        run: uv sync --frozen --extra dev
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ts-client/package-lock.json
+
+      - name: Install, typecheck and test the TypeScript client
+        working-directory: ts-client
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
