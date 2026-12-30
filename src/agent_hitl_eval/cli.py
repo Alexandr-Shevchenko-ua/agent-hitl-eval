@@ -287,7 +287,7 @@ def _default_trajectory_paths() -> list[Path]:
 def _cmd_judge_audit(args: argparse.Namespace) -> int:
     from agent_hitl_eval.judge import (
         check_judge_gate,
-        evaluate_judge_against_humans,
+        evaluate_judge_against_raters,
         load_ratings,
         load_rubric,
         load_trajectories,
@@ -298,7 +298,7 @@ def _cmd_judge_audit(args: argparse.Namespace) -> int:
     ratings_path = Path(args.ratings)
     if not ratings_path.is_file():
         print(
-            f"Human ratings file not found: {ratings_path}. Export a rating sheet with "
+            f"Ratings file not found: {ratings_path}. Export a rating sheet with "
             "`agent-hitl rating-sheet` and collect two independent raters first.",
             file=sys.stderr,
         )
@@ -309,8 +309,8 @@ def _cmd_judge_audit(args: argparse.Namespace) -> int:
         return 2
 
     rubric = load_rubric(args.rubric)
-    human_ids = {r.trajectory_id for r in load_ratings(ratings_path)}
-    items = [i for i in load_trajectories(traj_paths) if i.trajectory_id in human_ids]
+    rated_ids = {r.trajectory_id for r in load_ratings(ratings_path)}
+    items = [i for i in load_trajectories(traj_paths) if i.trajectory_id in rated_ids]
     run = run_llm_judge(
         items,
         provider=args.provider,
@@ -318,7 +318,7 @@ def _cmd_judge_audit(args: argparse.Namespace) -> int:
         base_url=args.base_url,
         rubric=rubric,
     )
-    audit = evaluate_judge_against_humans(
+    audit = evaluate_judge_against_raters(
         ratings_path, run.ratings, n_boot=args.n_boot, seed=args.seed
     )
     audit["judge_provider"] = run.provider
@@ -373,7 +373,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
         input_paths = [
             p
             for p in sorted(reports_dir.glob("*.json"))
-            if not p.name.startswith(("judge_vs_human", "calibration_sweep"))
+            if not p.name.startswith(("judge_vs_reference", "calibration_sweep"))
         ]
     if not input_paths:
         print("No EvalSummary JSON inputs found.", file=sys.stderr)
@@ -410,7 +410,7 @@ def _cmd_feedback_ingest(args: argparse.Namespace) -> int:
     append_changelog(args.changelog, entry)
     print(
         f"Dataset {result.previous_version} -> {result.task_set.version}: "
-        f"+{len(result.added)} tasks from human feedback, {len(result.unchanged)} reviewed "
+        f"+{len(result.added)} tasks from reviewer feedback, {len(result.unchanged)} reviewed "
         f"without change, {len(result.skipped)} skipped -> {args.out}"
     )
     for verdict, why in result.skipped:
@@ -609,9 +609,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     judge_parser = subparsers.add_parser(
         "judge-audit",
-        help="Validate an LLM judge against human ratings (kappa, bootstrap CI, judge gate).",
+        help="Audit an LLM judge against reference ratings (kappa, bootstrap CI, judge gate).",
     )
-    judge_parser.add_argument("--ratings", default="data/human_ratings_v1.jsonl")
+    judge_parser.add_argument("--ratings", default="data/reference_ratings_v1.jsonl")
     judge_parser.add_argument(
         "--trajectories",
         nargs="*",
@@ -626,7 +626,7 @@ def build_parser() -> argparse.ArgumentParser:
     judge_parser.add_argument("--model", default=None)
     judge_parser.add_argument("--base-url", default=None)
     judge_parser.add_argument("--rubric", default=None, help="Rubric markdown path.")
-    judge_parser.add_argument("--out", default="reports/judge_vs_human.md")
+    judge_parser.add_argument("--out", default="reports/judge_vs_reference.md")
     judge_parser.add_argument("--judge-out", default=None, help="Optional judge ratings JSONL.")
     judge_parser.add_argument("--min-kappa", type=float, default=0.70)
     judge_parser.add_argument("--n-boot", type=int, default=500)
@@ -649,7 +649,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     report_parser.add_argument("--html", action="store_true", help="Emit single-file HTML.")
     report_parser.add_argument("--inputs", nargs="*", default=[])
-    report_parser.add_argument("--judge", default="reports/judge_vs_human.json")
+    report_parser.add_argument("--judge", default="reports/judge_vs_reference.json")
     report_parser.add_argument("--sweep", default="reports/calibration_sweep_hitl.json")
     report_parser.add_argument("--out", default="reports/release_report.html")
     report_parser.set_defaults(func=_cmd_report)

@@ -94,7 +94,7 @@ def test_feedback_ingest_creates_versioned_task_set_and_changelog(tmp_path: Path
     task_set = load_task_set(out)
     assert task_set.version == "2.0.0"
     assert len(task_set.tasks) == 25
-    new_records = [r for r in task_set.records if r["source"] == "human_feedback"]
+    new_records = [r for r in task_set.records if r["source"] == "reviewer_feedback"]
     assert len(new_records) == 1
     record = new_records[0]
     assert record["task_id"] == "TASK-01-FB002"

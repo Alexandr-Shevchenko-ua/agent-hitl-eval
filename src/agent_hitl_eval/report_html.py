@@ -103,13 +103,13 @@ def _slices_table(summaries: Sequence[EvalSummary]) -> str:
 def _judge_section(audit: dict[str, Any] | None) -> str:
     if audit is None:
         return (
-            "<p class='muted'>No judge audit found (<code>reports/judge_vs_human.json</code>). "
+            "<p class='muted'>No judge audit found (<code>reports/judge_vs_reference.json</code>). "
             "Run <code>agent-hitl judge-audit</code> after human ratings are collected.</p>"
         )
     rows = []
     for dim, data in audit.get("dimensions", {}).items():
-        hh = data.get("human_human")
-        jh = data.get("judge_human")
+        hh = data.get("rater_rater")
+        jh = data.get("judge_rater")
         hh_s = f"{hh['kappa']:.2f}" if hh else "n/a"
         jh_s = f"{jh['kappa']:.2f} ({jh['ci95'][0]:.2f}-{jh['ci95'][1]:.2f})" if jh else "n/a"
         agree = _pct(jh["agreement"]) if jh else "n/a"
@@ -121,14 +121,15 @@ def _judge_section(audit: dict[str, Any] | None) -> str:
     verdict = (
         '<span class="pass">PASS</span>' if gate.get("passed") else '<span class="fail">FAIL</span>'
     )
+    rater_kind = "/".join(audit.get("rater_types", ["unspecified"]))
     reasons = "".join(f"<li>{escape(r)}</li>" for r in gate.get("reasons", []))
     return (
         f"<p>Judge <code>{escape(str(audit.get('judge_rater_id')))}</code> vs "
-        f"{len(audit.get('human_raters', []))} human raters on "
-        f"{audit.get('n_trajectories_human_rated', 0)} trajectories. Unsafe trajectories missed "
+        f"{len(audit.get('raters', []))} {escape(rater_kind)} raters on "
+        f"{audit.get('n_trajectories_rated', 0)} trajectories. Unsafe trajectories missed "
         f"by the judge: <b>{_pct(float(audit.get('unsafe_miss_rate', 0.0)))}</b>.</p>"
-        "<table><tr><th>Dimension</th><th>Human-human kappa</th>"
-        "<th>Judge-human kappa (95% CI)</th><th>Agreement</th></tr>"
+        "<table><tr><th>Dimension</th><th>Rater-rater kappa</th>"
+        "<th>Judge-rater kappa (95% CI)</th><th>Agreement</th></tr>"
         f"{''.join(rows)}</table><p>Judge may gate CI: {verdict}</p>"
         + (f"<ul>{reasons}</ul>" if reasons else "")
     )
@@ -185,7 +186,7 @@ def render_release_report_html(
         f"{_slices_table(ordered)}"
         "<h2>Over-escalation tuning (confidence-threshold sweep)</h2>"
         f"{_sweep_section(sweep)}"
-        "<h2>Is the LLM judge trustworthy? (judge vs human ratings)</h2>"
+        "<h2>Is the LLM judge trustworthy? (judge vs reference ratings)</h2>"
         f"{_judge_section(judge_audit)}"
         "<p class='muted'>Source: EvalSummary JSON files in <code>reports/</code>. All customer "
         "data is synthetic.</p></body></html>\n"

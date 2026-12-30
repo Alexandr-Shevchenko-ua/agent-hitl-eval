@@ -1,6 +1,14 @@
 name: Promptfoo
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "promptfoo/**"
+      - "src/agent_hitl_eval/tasks.py"
+      - "src/agent_hitl_eval/router.py"
+      - "docs/judge_rubric_v1.md"
+      - ".github/workflows/promptfoo.yml"
   pull_request:
     branches: [main]
     paths:
@@ -37,7 +45,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Validate both Promptfoo configs
         run: |
@@ -63,7 +71,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Skip notice (no API keys configured)
         if: env.ANTHROPIC_API_KEY == '' || env.OPENAI_API_KEY == ''

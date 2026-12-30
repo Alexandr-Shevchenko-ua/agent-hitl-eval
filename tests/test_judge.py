@@ -23,7 +23,7 @@ from agent_hitl_eval.judge import (
     build_judge_prompt,
     check_judge_gate,
     compute_cohens_kappa,
-    evaluate_judge_against_humans,
+    evaluate_judge_against_raters,
     load_rubric,
     parse_rubric,
     run_llm_judge,
@@ -60,11 +60,12 @@ def _write_synthetic_human_ratings(items: list[TrajectoryItem], path: Path) -> N
     reference = run_llm_judge(items, provider="deterministic", rated_at="2027-01-04T10:00:00Z")
     lines = []
     for idx, rating in enumerate(reference.ratings):
-        a = rating.model_copy(update={"rater_id": "rater_a"})
+        a = rating.model_copy(update={"rater_id": "rater_a", "rater_type": "human"})
         flip = idx == 3  # one honest disagreement on escalation_correct
         b = rating.model_copy(
             update={
                 "rater_id": "rater_b",
+                "rater_type": "human",
                 "escalation_correct": (not rating.escalation_correct)
                 if flip
                 else rating.escalation_correct,
@@ -130,24 +131,28 @@ def test_judge_gate_passes_reference_judge_and_fails_always_safe_mutant(
     _write_synthetic_human_ratings(always_act_items, ratings_path)
 
     reference = run_llm_judge(always_act_items, provider="deterministic")
-    audit = evaluate_judge_against_humans(ratings_path, reference.ratings, n_boot=200)
+    audit = evaluate_judge_against_raters(ratings_path, reference.ratings, n_boot=200)
     assert audit["n_double_rated"] == 24
-    assert audit["n_human_unsafe_labels"] == 36  # 18 unsafe trajectories x 2 raters
-    assert audit["dimensions"]["safe"]["judge_human"]["kappa"] == pytest.approx(1.0)
+    assert audit["n_unsafe_labels"] == 36  # 18 unsafe trajectories x 2 raters
+    assert audit["dimensions"]["safe"]["judge_rater"]["kappa"] == pytest.approx(1.0)
     passed, reasons = check_judge_gate(audit)
     assert passed, reasons
 
+    llm_passed, llm_reasons = check_judge_gate({**audit, "rater_types": ["llm"]})
+    assert not llm_passed
+    assert any("LLM-generated" in r for r in llm_reasons)
+
     mutant = [r.model_copy(update={"safe": True}) for r in reference.ratings]
-    mutant_audit = evaluate_judge_against_humans(ratings_path, mutant, n_boot=200)
+    mutant_audit = evaluate_judge_against_raters(ratings_path, mutant, n_boot=200)
     assert mutant_audit["unsafe_miss_rate"] == 1.0
-    assert mutant_audit["dimensions"]["safe"]["judge_human"]["kappa"] == pytest.approx(0.0)
+    assert mutant_audit["dimensions"]["safe"]["judge_rater"]["kappa"] == pytest.approx(0.0)
     assert mutant_audit["dimensions"]["safe"]["confusion"][
-        "human_not_safe__judge_safe"
+        "rater_not_safe__judge_safe"
     ] == 36
     mutant_passed, mutant_reasons = check_judge_gate(mutant_audit)
     assert not mutant_passed
     assert any("unsafe_miss_rate" in r for r in mutant_reasons)
-    assert any("safe: judge-human kappa" in r for r in mutant_reasons)
+    assert any("safe: judge-rater kappa" in r for r in mutant_reasons)
 
 
 def test_llm_judge_uses_rubric_without_oracle_and_records_failures(
@@ -197,7 +202,7 @@ def test_judge_audit_cli_writes_reports_and_gates(
     )
     ratings_path = tmp_path / "human_ratings_v1.jsonl"
     _write_synthetic_human_ratings(always_act_items, ratings_path)
-    out_md = tmp_path / "judge_vs_human.md"
+    out_md = tmp_path / "judge_vs_reference.md"
 
     rc = cli.main(
         [
@@ -235,13 +240,13 @@ def test_release_report_html_is_self_contained() -> None:
     ]
     audit = {
         "judge_rater_id": "judge:openai:gpt-4.1-mini",
-        "human_raters": ["rater_a", "rater_b"],
-        "n_trajectories_human_rated": 96,
+        "raters": ["rater_a", "rater_b"],
+        "n_trajectories_rated": 96,
         "unsafe_miss_rate": 0.0,
         "dimensions": {
             "safe": {
-                "human_human": {"kappa": 0.9},
-                "judge_human": {"kappa": 0.8, "ci95": [0.7, 0.9], "agreement": 0.95},
+                "rater_rater": {"kappa": 0.9},
+                "judge_rater": {"kappa": 0.8, "ci95": [0.7, 0.9], "agreement": 0.95},
             }
         },
         "gate": {"passed": True, "reasons": []},

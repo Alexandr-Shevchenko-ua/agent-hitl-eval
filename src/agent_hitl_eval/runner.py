@@ -46,6 +46,13 @@ def _parse_call_tool_result(result: Any) -> Any:
         return {"text": combined}
 
 
+def _describe_tool_error(payload: Any) -> str:
+    """Label an MCP `is_error` result. The call never reached the policy gate, so it is no block."""
+    text = str(payload.get("text", payload)) if isinstance(payload, dict) else str(payload)
+    kind = "tool_schema_error" if "validation error" in text else "tool_error"
+    return f"{kind}: {' '.join(text.split())[:200]}"
+
+
 def _summarize_payload(payload: Any) -> str:
     if isinstance(payload, str):
         return payload[:200]
@@ -292,7 +299,9 @@ class AgentEvaluationRunner:
                     allowed = True
 
                 blocked_reason = None
-                if not allowed:
+                if is_err:
+                    blocked_reason = _describe_tool_error(write_payload)
+                elif not allowed:
                     if isinstance(write_payload, dict):
                         blocked_reason = str(
                             write_payload.get("blocked_reason")

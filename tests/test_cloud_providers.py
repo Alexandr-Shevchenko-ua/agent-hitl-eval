@@ -149,6 +149,7 @@ def test_openai_compat_provider_single_retry_on_malformed_json(
 
 
 def test_anthropic_provider_headers_usage_and_cost(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
     captured_requests: list[httpx.Request] = []
 

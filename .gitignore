@@ -9,6 +9,8 @@ __pycache__/
 .claude/settings.local.json
 reports/live_traces/
 reports/*.trajectories.jsonl
+!reports/calibrated_hitl_gpt41mini*.trajectories.jsonl
+!reports/always_act_mcp_gated.trajectories.jsonl
 reports/*_traces.jsonl
 dist/
 build/

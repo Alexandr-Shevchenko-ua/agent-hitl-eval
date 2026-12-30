@@ -2,7 +2,7 @@
 
 A reviewer verdict either confirms a trajectory (`approve`) or rejects it (`reject`) with a reason
 and, optionally, a new regression case derived from an existing task. Rejections with a case become
-new tasks tagged `source=human_feedback` with full provenance; the dataset version is bumped with
+new tasks tagged `source=reviewer_feedback` with full provenance; the dataset version is bumped with
 semantic versioning and a human-readable changelog entry is written.
 
 Versioning rule: any added or relabelled task changes the score scale, so results are not
@@ -188,7 +188,7 @@ def ingest_feedback(
             _task_record(
                 task,
                 new_version,
-                "human_feedback",
+                "reviewer_feedback",
                 {
                     "feedback_id": verdict.feedback_id,
                     "reviewer_id": verdict.reviewer_id,
@@ -219,7 +219,7 @@ def render_changelog_entry(result: IngestResult, sources: Sequence[str], date: s
         "",
     ]
     if result.added:
-        lines += ["### Added (`source=human_feedback`)", ""]
+        lines += ["### Added (`source=reviewer_feedback`)", ""]
         for task, verdict in result.added:
             lines.append(
                 f"- `{task.task_id}` ({task.category.value}, expected "

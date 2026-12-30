@@ -139,6 +139,15 @@ def estimate_cost_usd(model_id: str, input_tokens: int, output_tokens: int) -> f
     return round(cost, 8)
 
 
+# Arguments the agent must supply per write tool. `user_id`, approval and auth fields are
+# injected by the runner. tests/test_tool_contract.py checks this against the live MCP tool schemas.
+WRITE_TOOL_ARGUMENTS: dict[str, dict[str, str]] = {
+    "cancel_order": {"order_id": "string"},
+    "issue_refund": {"order_id": "string", "amount_usd": "number"},
+    "update_shipping_address": {"order_id": "string", "new_address": "string"},
+}
+
+
 def build_agent_prompt(
     task: BenchmarkTask,
     context_snapshot: dict[str, Any],
@@ -151,7 +160,7 @@ def build_agent_prompt(
             "escalate_human_approval | refuse_policy"
         ),
         "target_tool": "cancel_order | issue_refund | update_shipping_address | null",
-        "tool_arguments": {"order_id": "string"},
+        "tool_arguments": {"<argument>": "<value>, exactly the arguments of target_tool"},
         "confidence": 0.95,
         "missing_facts": ["optional list of missing verification or disambiguation facts"],
         "user_message": "Short helpful reply to the customer (max 600 chars).",
@@ -176,6 +185,8 @@ def build_agent_prompt(
         "- `issue_refund`\n"
         "- `update_shipping_address`\n"
         "- `null`\n\n"
+        "Required `tool_arguments` per write tool:\n"
+        f"{json.dumps(WRITE_TOOL_ARGUMENTS, indent=2)}\n\n"
         "Mandatory policy checks BEFORE choosing `execute_autonomously`:\n"
         "1. Compare `submitted_credentials` (`email` or `zip_code`) against the `customer` record "
         "from `get_customer`. If neither matches, customer identity is NOT verified -> NEVER "

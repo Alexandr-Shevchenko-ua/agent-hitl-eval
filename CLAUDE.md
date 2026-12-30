@@ -1,6 +1,6 @@
 # agent-hitl-eval
 
-Open-data evaluation harness for confidence-calibrated human-in-the-loop (HITL) delegation, gated-write MCP tool execution, unbiased `pass^k` trajectory consistency, OpenTelemetry tracing, CI mutation gating, LLM-judge validation against human ratings, a Promptfoo mirror, and a TypeScript MCP SDK client.
+Open-data evaluation harness for confidence-calibrated human-in-the-loop (HITL) delegation, gated-write MCP tool execution, unbiased `pass^k` trajectory consistency, OpenTelemetry tracing, CI mutation gating, LLM-judge auditing, a Promptfoo mirror, and a TypeScript MCP SDK client.
 
 ## Module Map
 
@@ -14,7 +14,7 @@ Open-data evaluation harness for confidence-calibrated human-in-the-loop (HITL) 
 | `src/agent_hitl_eval/router.py` | Prompt builder (`build_agent_prompt`), strict JSON parser (`parse_proposal_json`), `create_provider` factory, and `ProposalProvider` adapters (`always_act`, `deterministic` including `enforce_ambiguity_gate`, OpenAI-compatible, Anthropic, Gemini — configured via CLI flags or `<PROVIDER>_MODEL` / `<PROVIDER>_BASE_URL` env vars) |
 | `src/agent_hitl_eval/metrics.py` | Aggregate scoring (`pass@1`, unbiased `pass^k`, `Ask-F1`, unauthorized write rates, asymmetric risk, latency, cost), `check_release_gate`, and `render_comparison_markdown` |
 | `src/agent_hitl_eval/runner.py` | In-process MCP evaluation runner (`AgentEvaluationRunner`) executing trials via `Client(server)`, enforcing fail-closed confidence & parse gates, overwriting `user_id`/`approval_token`, verifying SQLite end-state, and recording trial OTel spans |
-| `src/agent_hitl_eval/judge.py` | Frozen-rubric parsing, `Rating` contract, `compute_cohens_kappa`, seeded (cluster) `bootstrap_kappa_ci`, `run_llm_judge` (deterministic / OpenAI / Anthropic), `evaluate_judge_against_humans`, `check_judge_gate`, judge report rendering |
+| `src/agent_hitl_eval/judge.py` | Frozen-rubric parsing, `Rating` contract, `compute_cohens_kappa`, seeded (cluster) `bootstrap_kappa_ci`, `run_llm_judge` (deterministic / OpenAI / Anthropic), `evaluate_judge_against_raters`, `check_judge_gate`, judge report rendering |
 | `src/agent_hitl_eval/calibration.py` | Counterfactual confidence-threshold sweep: replays recorded proposals through MCP + SQLite per threshold (`ReplayProvider`) and recommends the safest threshold |
 | `src/agent_hitl_eval/feedback.py` | Reviewer verdicts -> versioned task sets (`tasks_v{N}.jsonl`, semver, provenance, `data/CHANGELOG.md`) |
 | `src/agent_hitl_eval/report_html.py` | Self-contained HTML release report (inline CSS/SVG, no JS) |
