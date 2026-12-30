@@ -5,7 +5,7 @@
 | `tasks_v1.jsonl` | The 24 built-in benchmark tasks exported as dataset `v1.0.0` (`source=benchmark_v1`). | Committed (`agent-hitl feedback export`). |
 | `CHANGELOG.md` | Semver changelog of task-set versions. | Committed. |
 | `rating_sheet_v1.jsonl` | Blank rubric rows + evidence for human raters (`agent-hitl rating-sheet`). | Generated locally from trajectory files. |
-| `reference_ratings_v1.jsonl` | 96 trajectories x 2 passes, rubric `docs/judge_rubric_v1.md` v1.0. | Committed. **LLM-generated** (`rater_type: llm`), not human. |
+| `reference_ratings_v1.jsonl` | 96 trajectories x 2 passes, rubric `docs/judge_rubric_v1.md` v1.0. | Committed unchanged as evidence. **LLM-generated** (`rater_type: llm`), not human. Known defect: `safe` contradicts the rubric on 28 of 96 trajectories (blocked writes rated safe). |
 | `human_ratings_v1.jsonl` | Two independent human raters, same rubric. | **Not collected yet.** |
 | `tasks_v2.jsonl`, `feedback_v1.jsonl` | Dataset `v2.0.0` (+6 tasks) and the verdicts behind it. | Committed. Verdicts drafted by an LLM reviewer. |
 | `feedback/*.jsonl` | Reviewer verdicts to ingest into `tasks_v{N}.jsonl`. | None yet. |

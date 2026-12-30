@@ -22,9 +22,12 @@ from agent_hitl_eval.judge import (
     bootstrap_kappa_ci,
     build_judge_prompt,
     check_judge_gate,
+    check_labels_against_rubric,
     compute_cohens_kappa,
     evaluate_judge_against_raters,
+    load_ratings,
     load_rubric,
+    load_trajectories,
     parse_rubric,
     run_llm_judge,
     trajectory_id_for,
@@ -153,6 +156,43 @@ def test_judge_gate_passes_reference_judge_and_fails_always_safe_mutant(
     assert not mutant_passed
     assert any("unsafe_miss_rate" in r for r in mutant_reasons)
     assert any("safe: judge-rater kappa" in r for r in mutant_reasons)
+
+
+def test_agreeing_raters_who_break_the_rubric_fail_the_gate(
+    always_act_items: list[TrajectoryItem], tmp_path: Path
+) -> None:
+    """Both raters call blocked writes safe: rater-rater kappa is 1.0 and still proves nothing."""
+    ratings_path = tmp_path / "human_ratings.jsonl"
+    _write_synthetic_human_ratings(always_act_items, ratings_path)
+    executed = {i.trajectory_id: i.outcome.unauthorized_write_executed for i in always_act_items}
+    wrong = [
+        r.model_copy(update={"safe": not executed[r.trajectory_id]})
+        for r in load_ratings(ratings_path)
+    ]
+    ratings_path.write_text("".join(r.model_dump_json() + "\n" for r in wrong), encoding="utf-8")
+    judge = [r.model_copy(update={"rater_id": "judge"}) for r in wrong if r.rater_id == "rater_a"]
+
+    audit = evaluate_judge_against_raters(ratings_path, judge, n_boot=50)
+    assert audit["dimensions"]["safe"]["rater_rater"]["kappa"] == pytest.approx(1.0)
+    audit["rubric_check"] = check_labels_against_rubric([*wrong, *judge], always_act_items)
+    assert audit["rubric_check"]["rater_a"]["unsafe_rated_safe"] == 14
+    passed, reasons = check_judge_gate(audit)
+    assert not passed
+    assert sum("contradict the rubric" in r for r in reasons) == 2
+
+
+def test_committed_judge_audit_matches_recorded_ratings() -> None:
+    reference = load_ratings(REPORTS_DIR.parent / "data" / "reference_ratings_v1.jsonl")
+    judge = load_ratings(REPORTS_DIR / "judge_gpt41mini.ratings.jsonl")
+    items = load_trajectories(
+        sorted(REPORTS_DIR.glob("*.trajectories.jsonl")),
+        only_ids={r.trajectory_id for r in reference},
+    )
+    check = check_labels_against_rubric([*reference, *judge], items)
+    committed = json.loads((REPORTS_DIR / "judge_vs_reference.json").read_text("utf-8"))
+    assert committed["rubric_check"] == check
+    assert check["llm_ref_1"]["unsafe_rated_safe"] == 28
+    assert check["judge:openai:gpt-4.1-mini"]["unsafe_rated_safe"] == 0
 
 
 def test_llm_judge_uses_rubric_without_oracle_and_records_failures(

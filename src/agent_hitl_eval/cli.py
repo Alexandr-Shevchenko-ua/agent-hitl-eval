@@ -286,7 +286,9 @@ def _default_trajectory_paths() -> list[Path]:
 
 def _cmd_judge_audit(args: argparse.Namespace) -> int:
     from agent_hitl_eval.judge import (
+        JudgeRunResult,
         check_judge_gate,
+        check_labels_against_rubric,
         evaluate_judge_against_raters,
         load_ratings,
         load_rubric,
@@ -309,18 +311,25 @@ def _cmd_judge_audit(args: argparse.Namespace) -> int:
         return 2
 
     rubric = load_rubric(args.rubric)
-    rated_ids = {r.trajectory_id for r in load_ratings(ratings_path)}
-    items = [i for i in load_trajectories(traj_paths) if i.trajectory_id in rated_ids]
-    run = run_llm_judge(
-        items,
-        provider=args.provider,
-        model_id=args.model,
-        base_url=args.base_url,
-        rubric=rubric,
-    )
+    reference = load_ratings(ratings_path)
+    items = load_trajectories(traj_paths, only_ids={r.trajectory_id for r in reference})
+    if args.judge_ratings is not None:
+        recorded = load_ratings(args.judge_ratings)
+        run = JudgeRunResult(
+            provider="recorded", model_id=recorded[0].rater_id, ratings=recorded
+        )
+    else:
+        run = run_llm_judge(
+            items,
+            provider=args.provider,
+            model_id=args.model,
+            base_url=args.base_url,
+            rubric=rubric,
+        )
     audit = evaluate_judge_against_raters(
         ratings_path, run.ratings, n_boot=args.n_boot, seed=args.seed
     )
+    audit["rubric_check"] = check_labels_against_rubric([*reference, *run.ratings], items)
     audit["judge_provider"] = run.provider
     audit["judge_model_id"] = run.model_id
     audit["judge_failures"] = len(run.failures)
@@ -628,6 +637,11 @@ def build_parser() -> argparse.ArgumentParser:
     judge_parser.add_argument("--rubric", default=None, help="Rubric markdown path.")
     judge_parser.add_argument("--out", default="reports/judge_vs_reference.md")
     judge_parser.add_argument("--judge-out", default=None, help="Optional judge ratings JSONL.")
+    judge_parser.add_argument(
+        "--judge-ratings",
+        default=None,
+        help="Reuse recorded judge ratings (JSONL) instead of calling a model.",
+    )
     judge_parser.add_argument("--min-kappa", type=float, default=0.70)
     judge_parser.add_argument("--n-boot", type=int, default=500)
     judge_parser.add_argument("--seed", type=int, default=42)
